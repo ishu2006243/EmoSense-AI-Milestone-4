@@ -105,6 +105,83 @@ describe('analysis API client', () => {
     expect(result).toEqual(responseData);
   });
 
+  it('uses the authenticated pilot evaluation endpoints', async () => {
+    const submission = {
+      emotion_analysis_relevance: 4,
+      recommendation_relevance: 4,
+      recommendation_understandability: 5,
+      recommendation_practicality: 3,
+      recommendation_would_use_again: 4,
+      ease_of_use: 4,
+      interface_experience: 5,
+      overall_satisfaction: 4,
+      written_feedback: 'The recommendations were clear.',
+      suggestions: null,
+      consent_given: true,
+    };
+    const responses = [
+      { submitted: false },
+      { message: 'Thank you.', submitted: true },
+      { participant_count: 1, valid_response_count: 1 },
+    ];
+    storage.set('emosense_token', 'pilot-token');
+    fetch.mockImplementation(() => Promise.resolve({
+      status: 200,
+      ok: true,
+      json: vi.fn().mockResolvedValue(responses.shift()),
+    }));
+
+    await expect(api.getPilotEvaluationStatus()).resolves.toEqual({ submitted: false });
+    await expect(api.submitPilotEvaluation(submission))
+      .resolves.toEqual({ message: 'Thank you.', submitted: true });
+    await expect(api.getPilotEvaluationSummary())
+      .resolves.toEqual({ participant_count: 1, valid_response_count: 1 });
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch.mock.calls.map(([url]) => url.split('8000')[1])).toEqual([
+      '/pilot-evaluation/status',
+      '/pilot-evaluation',
+      '/pilot-evaluation/summary',
+    ]);
+    expect(fetch.mock.calls.every(([, options]) =>
+      options.headers.Authorization === 'Bearer pilot-token'
+    )).toBe(true);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(submission);
+  });
+
+  it('preserves backend duplicate-submission errors for the pilot form', async () => {
+    storage.set('emosense_token', 'pilot-token');
+    fetch.mockResolvedValue({
+      status: 409,
+      ok: false,
+      json: vi.fn().mockResolvedValue({
+        detail: 'A pilot evaluation has already been submitted for this account.',
+      }),
+    });
+
+    await expect(api.submitPilotEvaluation({ consent_given: true }))
+      .rejects.toThrow('A pilot evaluation has already been submitted for this account.');
+  });
+
+  it('renders FastAPI validation details as readable backend errors', async () => {
+    fetch.mockResolvedValue({
+      status: 422,
+      ok: false,
+      json: vi.fn().mockResolvedValue({
+        detail: [
+          {
+            loc: ['body', 'overall_satisfaction'],
+            msg: 'Field required',
+            type: 'missing',
+          },
+        ],
+      }),
+    });
+
+    await expect(api.submitPilotEvaluation({ consent_given: true }))
+      .rejects.toThrow('Field required');
+  });
+
   it.each([
     ['downloadCsv', '/analysis-history/export/csv', 'analysis_history.csv'],
     ['downloadPdf', '/analysis-history/export/pdf', 'analysis_history.pdf'],

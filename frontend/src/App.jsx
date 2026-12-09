@@ -12,6 +12,7 @@ import DashboardPage from './pages/DashboardPage';
 import AnalyzePage from './pages/AnalyzePage';
 import ResultsPage from './pages/ResultsPage';
 import HistoryPage from './pages/HistoryPage';
+import PilotEvaluationPage from './pages/PilotEvaluationPage';
 
 import './App.css';
 
@@ -58,6 +59,14 @@ export function App() {
                 element={
                   <ProtectedRoute>
                     <HistoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/pilot-evaluation"
+                element={
+                  <ProtectedRoute>
+                    <PilotEvaluationPage />
                   </ProtectedRoute>
                 }
               />

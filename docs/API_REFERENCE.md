@@ -1,6 +1,6 @@
 # API reference
 
-The API is implemented in `backend/main.py`. Local development defaults to `http://127.0.0.1:8000`; interactive OpenAPI/Swagger documentation is available at `/docs`.
+The application API is implemented in `backend/main.py`. Local development defaults to `http://127.0.0.1:8000`; FastAPI also provides its generated OpenAPI/Swagger pages at `/docs`, `/redoc`, and `/openapi.json`.
 
 Unless stated otherwise, responses use JSON. Protected endpoints require:
 
@@ -13,10 +13,37 @@ The token is returned by registration/login. Protected records are scoped to the
 ## Shared behavior
 
 - Invalid or missing authentication returns `401 Unauthorized`.
-- Invalid request fields/query values are rejected by FastAPI/Pydantic, normally with `422 Unprocessable Entity`.
+- Invalid request fields, path values, or constrained query parameters are rejected by FastAPI/Pydantic with `422 Unprocessable Entity`. Error responses use FastAPI's `{"detail": ...}` structure; request-validation `detail` is an array of validation errors.
+- Duplicate registration returns `400 Bad Request`; invalid login credentials return `401 Unauthorized`.
 - Access to a missing record or a record/recommendation not owned by the caller returns `404 Not Found`.
 - Analysis text must be 2–5,000 characters and the request must include `consent: true`.
 - History supports sentiment and primary-emotion filters plus pagination. Date filtering is currently performed by the frontend against the returned history; there is no server-side date-range query parameter.
+
+## Endpoint index
+
+| Method | Path | Authentication | Success response |
+|---|---|---|---|
+| `GET` | `/` | No | `200 OK` |
+| `GET` | `/health` | No | `200 OK` (body reports `healthy` or `degraded`) |
+| `POST` | `/register` | No | `201 Created` |
+| `POST` | `/login` | No | `200 OK` |
+| `POST` | `/login-swagger` | No | `200 OK` |
+| `GET` | `/me` | Bearer token | `200 OK` |
+| `POST` | `/analyze` | Bearer token | `201 Created` |
+| `GET` | `/analysis-history` | Bearer token | `200 OK` |
+| `GET` | `/analysis-history/export/csv` | Bearer token | `200 OK` (`text/csv`) |
+| `GET` | `/analysis-history/export/pdf` | Bearer token | `200 OK` (`application/pdf`) |
+| `GET` | `/analysis-history/{analysis_id}` | Bearer token | `200 OK` |
+| `DELETE` | `/analysis-history/{analysis_id}` | Bearer token | `200 OK` |
+| `GET` | `/dashboard/stats` | Bearer token | `200 OK` |
+| `POST` | `/feedback` | Bearer token | `201 Created` |
+| `GET` | `/feedback` | Bearer token | `200 OK` |
+| `GET` | `/feedback/analytics` | Bearer token | `200 OK` |
+| `POST` | `/pilot-evaluation` | Bearer token | `201 Created` |
+| `GET` | `/pilot-evaluation/status` | Bearer token | `200 OK` |
+| `GET` | `/pilot-evaluation/summary` | Allowlisted evaluator Bearer token | `200 OK` |
+
+Error responses for each endpoint are described in the relevant section below.
 
 ## Health
 
@@ -57,11 +84,11 @@ Example response:
   "status": "healthy",
   "service": "EmoSense AI Backend",
   "database_connected": true,
-  "database_details": "Database is available."
+  "database_details": "Active database engine: SQLITE"
 }
 ```
 
-`status` can be `healthy` or `degraded`. The details string depends on the active database/health result.
+`status` can be `healthy` or `degraded`. `database_details` reports the active database engine when the health query succeeds; the exact engine depends on configuration.
 
 ## Authentication
 
@@ -251,10 +278,12 @@ Authentication: Bearer token required. Lists only the caller's records, newest f
 
 | Parameter | Type | Default / constraints |
 |---|---|---|
-| `sentiment` | string | Optional; compared case-insensitively with `positive`, `negative`, or `neutral` |
-| `emotion` | string | Optional; compared case-insensitively with `primary_emotion` |
+| `sentiment` | string | Optional; case-insensitive exact match against the stored sentiment label. Common values are `positive`, `negative`, and `neutral`. |
+| `emotion` | string | Optional; case-insensitive exact match against the stored `primary_emotion`. |
 | `limit` | integer | Default 50; range 1–200 |
 | `offset` | integer | Default 0; must be non-negative |
+
+Sentiment and emotion are not constrained to an enum by the API; an unmatched value returns an empty list.
 
 Example request:
 
@@ -563,6 +592,104 @@ Example response:
   }
 }
 ```
+
+## Pilot evaluation
+
+Pilot feedback is distinct from per-recommendation feedback. Participants must be authenticated and may submit one response per account. The endpoint stores ratings and optional text with the account ID to prevent duplicates. The status route reveals only the current account's submission state. The summary route is restricted to emails configured in `PILOT_EVALUATION_ADMIN_EMAILS`; it returns counts and numeric aggregates, never participant identities or written comments.
+
+### `POST /pilot-evaluation`
+
+Authentication: Bearer token required.
+
+Request JSON:
+
+| Field | Type | Constraints |
+|---|---|---|
+| `emotion_analysis_relevance` | integer | Required, 1–5 |
+| `recommendation_relevance` | integer | Required, 1–5 |
+| `recommendation_understandability` | integer | Required, 1–5 |
+| `recommendation_practicality` | integer | Required, 1–5 |
+| `recommendation_would_use_again` | integer | Required, 1–5 |
+| `ease_of_use` | integer | Required, 1–5 |
+| `interface_experience` | integer | Required, 1–5 |
+| `overall_satisfaction` | integer | Required, 1–5 |
+| `written_feedback` | string or `null` | Optional, maximum 2,000 characters |
+| `suggestions` | string or `null` | Optional, maximum 2,000 characters |
+| `consent_given` | boolean | Required and must be `true` |
+
+The shared scale is 1 (Very Poor), 2 (Poor), 3 (Average), 4 (Good), and 5 (Excellent).
+
+Example request:
+
+```json
+{
+  "emotion_analysis_relevance": 4,
+  "recommendation_relevance": 4,
+  "recommendation_understandability": 5,
+  "recommendation_practicality": 3,
+  "recommendation_would_use_again": 4,
+  "ease_of_use": 4,
+  "interface_experience": 5,
+  "overall_satisfaction": 4,
+  "written_feedback": "The recommendations were clear.",
+  "suggestions": null,
+  "consent_given": true
+}
+```
+
+Success status: `201 Created`.
+
+```json
+{
+  "message": "Thank you. Your confidential pilot feedback has been recorded.",
+  "submitted": true
+}
+```
+
+Invalid/missing ratings or missing consent return `422`; unauthenticated requests return `401`; a second submission from the same account returns `409`.
+
+### `GET /pilot-evaluation/status`
+
+Authentication: Bearer token required. No query parameters or request body.
+
+```json
+{
+  "submitted": false
+}
+```
+
+The response describes only the authenticated account.
+
+### `GET /pilot-evaluation/summary`
+
+Authentication: Bearer token required and the account email must be listed in `PILOT_EVALUATION_ADMIN_EMAILS`. No query parameters or request body. Non-allowlisted accounts receive `403 Forbidden`; missing/invalid authentication returns `401`.
+
+Example response:
+
+```json
+{
+  "participant_count": 0,
+  "valid_response_count": 0,
+  "rating_averages": {
+    "emotion_analysis_relevance": null,
+    "recommendation_relevance": null,
+    "recommendation_understandability": null,
+    "recommendation_practicality": null,
+    "recommendation_would_use_again": null,
+    "recommendation_usefulness": null,
+    "ease_of_use": null,
+    "interface_experience": null,
+    "overall_satisfaction": null
+  },
+  "high_satisfaction_count": 0,
+  "satisfaction_percentage": null,
+  "satisfaction_target_met": null,
+  "written_feedback_count": 0,
+  "suggestion_count": 0
+}
+```
+
+`recommendation_usefulness` is the mean of each valid response's recommendation relevance, understandability, practicality, and reuse-intent ratings. Satisfaction is `(overall ratings of 4 or 5 / valid overall ratings) × 100`; an empty database returns `null` for percentage and target status. No raw feedback or participant identifiers are returned. The project does not currently provide a pilot-feedback export endpoint.
 
 ## Swagger authentication
 

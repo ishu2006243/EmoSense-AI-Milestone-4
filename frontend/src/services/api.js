@@ -7,9 +7,26 @@ function clearUnauthorizedSession(token) {
   window.dispatchEvent(new Event('auth:unauthorized'));
 }
 
+function extractErrorMessage(data, fallback) {
+  if (typeof data.detail === 'string' && data.detail) return data.detail;
+
+  if (Array.isArray(data.detail)) {
+    const messages = data.detail
+      .map((item) => item?.msg)
+      .filter((message) => typeof message === 'string' && message);
+    if (messages.length) return messages.join('; ');
+  }
+
+  if (Array.isArray(data) && typeof data[0]?.msg === 'string') {
+    return data[0].msg;
+  }
+
+  return fallback;
+}
+
 async function responseErrorMessage(response, fallback) {
   const data = await response.json().catch(() => ({}));
-  return data.detail || (Array.isArray(data) ? data[0]?.msg : fallback) || fallback;
+  return extractErrorMessage(data, fallback);
 }
 
 /**
@@ -35,8 +52,7 @@ async function request(endpoint, options = {}) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      const errorMsg = data.detail || (Array.isArray(data) ? data[0]?.msg : 'An unexpected error occurred.');
-      throw new Error(errorMsg);
+      throw new Error(extractErrorMessage(data, 'An unexpected error occurred.'));
     }
 
     return data;
@@ -137,6 +153,12 @@ export const api = {
     body: JSON.stringify(payload),
   }),
 
+  submitPilotEvaluation: (payload) => request('/pilot-evaluation', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  getPilotEvaluationStatus: () => request('/pilot-evaluation/status', { method: 'GET' }),
+  getPilotEvaluationSummary: () => request('/pilot-evaluation/summary', { method: 'GET' }),
 
   // Health
   checkHealth: () => request('/health', { method: 'GET' }),

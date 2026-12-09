@@ -198,3 +198,32 @@ class FeedbackRequest(BaseModel):
             value = value.strip()
             return value or None
         return value
+
+
+class PilotEvaluationRequest(BaseModel):
+    emotion_analysis_relevance: int = Field(..., ge=1, le=5)
+    recommendation_relevance: int = Field(..., ge=1, le=5)
+    recommendation_understandability: int = Field(..., ge=1, le=5)
+    recommendation_practicality: int = Field(..., ge=1, le=5)
+    recommendation_would_use_again: int = Field(..., ge=1, le=5)
+    ease_of_use: int = Field(..., ge=1, le=5)
+    interface_experience: int = Field(..., ge=1, le=5)
+    overall_satisfaction: int = Field(..., ge=1, le=5)
+    written_feedback: Optional[str] = Field(None, max_length=2000)
+    suggestions: Optional[str] = Field(None, max_length=2000)
+    consent_given: bool
+
+    @field_validator("consent_given")
+    @classmethod
+    def require_pilot_consent(cls, value: bool):
+        if not value:
+            raise ValueError("Please agree to the pilot feedback privacy notice.")
+        return value
+
+    @field_validator("written_feedback", "suggestions")
+    @classmethod
+    def normalize_optional_feedback(cls, value: Optional[str]):
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None

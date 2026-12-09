@@ -27,8 +27,12 @@ _mysql_module = None
 
 try:
     import mysql.connector
+    from mysql.connector.errors import IntegrityError as MySQLIntegrityError
     _mysql_module = mysql.connector
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError, MySQLIntegrityError)
 except ImportError:
+    MySQLIntegrityError = None
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
     logger.warning(
         "mysql-connector-python is not installed. "
         "SQLite fallback will be used."
@@ -124,6 +128,36 @@ def _init_sqlite_schema(conn: sqlite3.Connection):
         );
         """)
 
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS pilot_evaluation_responses (
+            response_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL UNIQUE,
+            emotion_analysis_relevance INTEGER NOT NULL
+                CHECK (emotion_analysis_relevance BETWEEN 1 AND 5),
+            recommendation_relevance INTEGER NOT NULL
+                CHECK (recommendation_relevance BETWEEN 1 AND 5),
+            recommendation_understandability INTEGER NOT NULL
+                CHECK (recommendation_understandability BETWEEN 1 AND 5),
+            recommendation_practicality INTEGER NOT NULL
+                CHECK (recommendation_practicality BETWEEN 1 AND 5),
+            recommendation_would_use_again INTEGER NOT NULL
+                CHECK (recommendation_would_use_again BETWEEN 1 AND 5),
+            ease_of_use INTEGER NOT NULL
+                CHECK (ease_of_use BETWEEN 1 AND 5),
+            interface_experience INTEGER NOT NULL
+                CHECK (interface_experience BETWEEN 1 AND 5),
+            overall_satisfaction INTEGER NOT NULL
+                CHECK (overall_satisfaction BETWEEN 1 AND 5),
+            written_feedback TEXT,
+            suggestions TEXT,
+            consent_given INTEGER NOT NULL
+                CHECK (consent_given IN (0, 1)),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id)
+                REFERENCES users(id) ON DELETE CASCADE
+        );
+        """)
+
         # Indexes
         conn.execute("""
         CREATE INDEX IF NOT EXISTS idx_users_email
@@ -148,6 +182,11 @@ def _init_sqlite_schema(conn: sqlite3.Connection):
         conn.execute("""
         CREATE INDEX IF NOT EXISTS idx_feedback_analysis_id
         ON recommendation_feedback(analysis_id);
+        """)
+
+        conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_pilot_evaluation_created_at
+        ON pilot_evaluation_responses(created_at);
         """)
 
 
@@ -319,6 +358,38 @@ class DatabaseManager:
                 REFERENCES analysis_results(id) ON DELETE CASCADE,
             INDEX idx_feedback_user_id (user_id),
             INDEX idx_feedback_analysis_id (analysis_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        COLLATE=utf8mb4_unicode_ci;
+        """)
+
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pilot_evaluation_responses (
+            response_id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL UNIQUE,
+            emotion_analysis_relevance TINYINT NOT NULL
+                CHECK (emotion_analysis_relevance BETWEEN 1 AND 5),
+            recommendation_relevance TINYINT NOT NULL
+                CHECK (recommendation_relevance BETWEEN 1 AND 5),
+            recommendation_understandability TINYINT NOT NULL
+                CHECK (recommendation_understandability BETWEEN 1 AND 5),
+            recommendation_practicality TINYINT NOT NULL
+                CHECK (recommendation_practicality BETWEEN 1 AND 5),
+            recommendation_would_use_again TINYINT NOT NULL
+                CHECK (recommendation_would_use_again BETWEEN 1 AND 5),
+            ease_of_use TINYINT NOT NULL
+                CHECK (ease_of_use BETWEEN 1 AND 5),
+            interface_experience TINYINT NOT NULL
+                CHECK (interface_experience BETWEEN 1 AND 5),
+            overall_satisfaction TINYINT NOT NULL
+                CHECK (overall_satisfaction BETWEEN 1 AND 5),
+            written_feedback TEXT NULL,
+            suggestions TEXT NULL,
+            consent_given BOOLEAN NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT fk_pilot_evaluation_user
+                FOREIGN KEY (user_id)
+                REFERENCES users(id) ON DELETE CASCADE,
+            INDEX idx_pilot_evaluation_created_at (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         COLLATE=utf8mb4_unicode_ci;
         """)

@@ -54,3 +54,8 @@ py-modules = [
     "sentiment",
     "transformer_emotion",
 ]
+
+[tool.pytest.ini_options]
+markers = [
+    "benchmark: opt-in 500-entry performance benchmark",
+]

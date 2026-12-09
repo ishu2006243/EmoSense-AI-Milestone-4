@@ -41,7 +41,8 @@ from xml.sax.saxutils import escape
 from database import (
     get_db_cursor,
     check_db_health,
-    db_manager
+    db_manager,
+    DB_INTEGRITY_ERRORS
 )
 
 from models import (
@@ -53,7 +54,8 @@ from models import (
     AnalysisRequest,
     AnalysisResponse,
     DashboardStatsResponse,
-    HealthResponse
+    HealthResponse,
+    PilotEvaluationRequest
 )
 
 from auth import (
@@ -961,6 +963,237 @@ def get_feedback_analytics(
         ),
 
         "rating_distribution": rating_distribution
+    }
+
+
+# --------------------------------------------------
+# PILOT EVALUATION
+# --------------------------------------------------
+
+PILOT_EVALUATION_RATING_FIELDS = (
+    "emotion_analysis_relevance",
+    "recommendation_relevance",
+    "recommendation_understandability",
+    "recommendation_practicality",
+    "recommendation_would_use_again",
+    "ease_of_use",
+    "interface_experience",
+    "overall_satisfaction",
+)
+
+
+def _pilot_evaluation_is_admin(current_user: dict) -> bool:
+    allowed_emails = {
+        email.strip().casefold()
+        for email in os.getenv("PILOT_EVALUATION_ADMIN_EMAILS", "").split(",")
+        if email.strip()
+    }
+    current_email = str(current_user.get("email", "")).strip().casefold()
+    return bool(allowed_emails and current_email in allowed_emails)
+
+
+@app.post(
+    "/pilot-evaluation",
+    status_code=status.HTTP_201_CREATED,
+    tags=["Pilot Evaluation"],
+    summary="Submit confidential pilot evaluation ratings"
+)
+def submit_pilot_evaluation(
+    req: PilotEvaluationRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    user_id = current_user["id"]
+    values = tuple(
+        getattr(req, field)
+        for field in PILOT_EVALUATION_RATING_FIELDS
+    )
+    values += (
+        req.written_feedback,
+        req.suggestions,
+        req.consent_given,
+    )
+
+    try:
+        with get_db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT response_id
+                FROM pilot_evaluation_responses
+                WHERE user_id = %s;
+                """,
+                (user_id,)
+            )
+
+            if cur.fetchone():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="A pilot evaluation has already been submitted for this account."
+                )
+
+            cur.execute(
+                """
+                INSERT INTO pilot_evaluation_responses
+                (
+                    user_id,
+                    emotion_analysis_relevance,
+                    recommendation_relevance,
+                    recommendation_understandability,
+                    recommendation_practicality,
+                    recommendation_would_use_again,
+                    ease_of_use,
+                    interface_experience,
+                    overall_satisfaction,
+                    written_feedback,
+                    suggestions,
+                    consent_given
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                """,
+                (user_id, *values)
+            )
+    except DB_INTEGRITY_ERRORS as exc:
+        with get_db_cursor() as cur:
+            cur.execute(
+                """
+                SELECT response_id
+                FROM pilot_evaluation_responses
+                WHERE user_id = %s;
+                """,
+                (user_id,)
+            )
+            duplicate = cur.fetchone()
+
+        if duplicate:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A pilot evaluation has already been submitted for this account."
+            ) from exc
+        raise
+
+    return {
+        "message": "Thank you. Your confidential pilot feedback has been recorded.",
+        "submitted": True
+    }
+
+
+@app.get(
+    "/pilot-evaluation/status",
+    tags=["Pilot Evaluation"],
+    summary="Check whether the current account has submitted pilot feedback"
+)
+def get_pilot_evaluation_status(
+    current_user: dict = Depends(get_current_user)
+):
+    with get_db_cursor() as cur:
+        cur.execute(
+            """
+            SELECT response_id
+            FROM pilot_evaluation_responses
+            WHERE user_id = %s;
+            """,
+            (current_user["id"],)
+        )
+        submitted = cur.fetchone() is not None
+
+    return {"submitted": submitted}
+
+
+@app.get(
+    "/pilot-evaluation/summary",
+    tags=["Pilot Evaluation"],
+    summary="Get de-identified aggregate pilot evaluation statistics"
+)
+def get_pilot_evaluation_summary(
+    current_user: dict = Depends(get_current_user)
+):
+    if not _pilot_evaluation_is_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pilot evaluation summaries are restricted to authorized evaluators."
+        )
+
+    valid_ratings = " AND ".join(
+        f"{field} BETWEEN 1 AND 5"
+        for field in PILOT_EVALUATION_RATING_FIELDS
+    )
+
+    with get_db_cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT
+                COUNT(*) AS valid_response_count,
+                COUNT(DISTINCT user_id) AS participant_count,
+                AVG(emotion_analysis_relevance) AS emotion_analysis_relevance,
+                AVG(recommendation_relevance) AS recommendation_relevance,
+                AVG(recommendation_understandability) AS recommendation_understandability,
+                AVG(recommendation_practicality) AS recommendation_practicality,
+                AVG(recommendation_would_use_again) AS recommendation_would_use_again,
+                AVG((
+                    recommendation_relevance
+                    + recommendation_understandability
+                    + recommendation_practicality
+                    + recommendation_would_use_again
+                ) / 4.0) AS recommendation_usefulness,
+                AVG(ease_of_use) AS ease_of_use,
+                AVG(interface_experience) AS interface_experience,
+                AVG(overall_satisfaction) AS overall_satisfaction,
+                SUM(CASE WHEN overall_satisfaction IN (4, 5) THEN 1 ELSE 0 END)
+                    AS high_satisfaction_count,
+                SUM(CASE
+                    WHEN written_feedback IS NOT NULL
+                        AND TRIM(written_feedback) <> ''
+                    THEN 1 ELSE 0
+                END) AS written_feedback_count,
+                SUM(CASE
+                    WHEN suggestions IS NOT NULL
+                        AND TRIM(suggestions) <> ''
+                    THEN 1 ELSE 0
+                END) AS suggestion_count
+            FROM pilot_evaluation_responses
+            WHERE consent_given = 1 AND {valid_ratings};
+            """
+        )
+        stats = cur.fetchone()
+
+    response_count = int(stats["valid_response_count"] or 0)
+    high_satisfaction_count = int(stats["high_satisfaction_count"] or 0)
+    satisfaction_percentage = (
+        round(high_satisfaction_count / response_count * 100, 2)
+        if response_count
+        else None
+    )
+    average_fields = (
+        "emotion_analysis_relevance",
+        "recommendation_relevance",
+        "recommendation_understandability",
+        "recommendation_practicality",
+        "recommendation_would_use_again",
+        "recommendation_usefulness",
+        "ease_of_use",
+        "interface_experience",
+        "overall_satisfaction",
+    )
+
+    return {
+        "participant_count": int(stats["participant_count"] or 0),
+        "valid_response_count": response_count,
+        "rating_averages": {
+            field: (
+                round(float(stats[field]), 2)
+                if stats[field] is not None
+                else None
+            )
+            for field in average_fields
+        },
+        "high_satisfaction_count": high_satisfaction_count,
+        "satisfaction_percentage": satisfaction_percentage,
+        "satisfaction_target_met": (
+            satisfaction_percentage >= 80
+            if satisfaction_percentage is not None
+            else None
+        ),
+        "written_feedback_count": int(stats["written_feedback_count"] or 0),
+        "suggestion_count": int(stats["suggestion_count"] or 0),
     }
 
 

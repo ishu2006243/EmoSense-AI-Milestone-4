@@ -21,12 +21,12 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-The editable install from `backend/pyproject.toml` is the canonical installation path. It installs ReportLab, which is imported by the PDF export endpoint, and the project's other declared dependencies. PyTorch/Transformers and the ML tooling can take significant disk space; use the official PyTorch installation selector if a specific CUDA build is required.
+The editable install from `backend/pyproject.toml` is the recommended package installation path. It installs the backend package and its `moodmentor` CLI entry point. The alternative `backend/requirements.txt` also declares ReportLab, which is imported by the PDF export endpoint, along with the runtime, test, and ML dependencies. PyTorch/Transformers and the ML tooling can take significant disk space; use the official PyTorch installation selector if a specific CUDA build is required.
 
-The legacy `backend/requirements.txt` does not list ReportLab. The repository's `start_project.bat` installs that legacy file, so a clean environment created only by that launcher may fail when importing the API. Install using the pyproject command above before using the launcher, or otherwise ensure ReportLab is installed. This dependency-file discrepancy is a known project issue, not a change made by this documentation.
+The existing `start_project.bat` creates a repository-root `.venv` and installs `backend/requirements.txt` only when that environment does not exist. For a predictable manual setup, use the backend-local virtual environment and commands in this guide.
 
 ## Environment configuration
 
@@ -43,6 +43,7 @@ Edit `backend/.env` after copying the example. Do not commit `.env` or paste rea
 | `EMOSENSE_MODEL_DIR` | Local transformer checkpoint directory | Defaults to `backend/models/selected_emotion_model`; use an absolute path or a path relative to the project root. |
 | `EMOSENSE_EMOTION_THRESHOLD` | Optional transformer threshold override | Numeric value between 0 and 1. When unset, inference uses the checkpoint's stored best threshold when available, otherwise the code default. |
 | `PORT` | Port used by the `python main.py` entry point | Defaults to 8000. When using Uvicorn directly, specify its `--port` option. |
+| `PILOT_EVALUATION_ADMIN_EMAILS` | Comma-separated evaluator account email allowlist | Optional. Only authenticated matching accounts can call `/pilot-evaluation/summary`. Leave empty when evaluator access is not configured. |
 
 The example `.env` contains placeholder values only. Replace placeholders locally. The frontend's separate `frontend/.env` uses `VITE_API_BASE_URL`, normally `http://localhost:8000`; this value is public configuration, not a secret.
 
@@ -76,6 +77,8 @@ python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 
 The API is available at `http://127.0.0.1:8000`; Swagger UI is at `http://127.0.0.1:8000/docs`. `--reload` is for development only.
 
+Alternatively, from `backend/`, run `python main.py` for development. This entry point enables reload, binds to `0.0.0.0`, and uses the optional `PORT` environment variable (default `8000`); use the Uvicorn command above for an explicit local bind address. Do not expose this reload-enabled entry point as a production server.
+
 Alternatively, after installing the package, the `moodmentor` CLI is available. Run `moodmentor --help` to see its supported options.
 
 ## Frontend setup and run
@@ -85,11 +88,11 @@ In a second terminal from the repository root:
 ```powershell
 Set-Location .\frontend
 npm ci
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
-Vite serves the development app on port 5173. Confirm `frontend/.env` contains the correct API URL and `backend/.env` allows `http://localhost:5173` in `CORS_ORIGINS`. If the example files already exist as local `.env` files, do not overwrite them; edit the existing files instead.
+Vite serves the development app on port 5173. Confirm `frontend/.env` contains the correct API URL and `backend/.env` allows `http://localhost:5173` in `CORS_ORIGINS`. The conditional copy commands preserve any existing local `.env`; edit it instead if it already exists.
 
 ## Optional feedback analytics dashboard
 
@@ -118,3 +121,7 @@ npm run build
 ```
 
 The frontend production output is written to `frontend/dist/`. See [API reference](API_REFERENCE.md) for request examples and [deployment guide](DEPLOYMENT.md) before exposing the service publicly.
+
+For the recorded automated and live integration test scope and results, see [Testing and verification](TESTING.md).
+
+For participant instructions and privacy details, see the [pilot participant guide](PILOT_EVALUATION_GUIDE.md). Before inviting participants, follow the [pilot launch checklist](PILOT_LAUNCH_CHECKLIST.md). Do not use real participant data in development or automated test databases.

@@ -1,6 +1,14 @@
 import React from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Sparkles, LayoutDashboard, PenTool, History, LogOut, UserCheck } from 'lucide-react';
+import {
+  Sparkles,
+  LayoutDashboard,
+  PenTool,
+  History,
+  ClipboardCheck,
+  LogOut,
+  UserCheck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const Navbar = () => {
@@ -43,6 +51,13 @@ export const Navbar = () => {
                 <NavLink to="/history" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <History size={16} /> History
+                  </span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/pilot-evaluation" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <ClipboardCheck size={16} /> Pilot feedback
                   </span>
                 </NavLink>
               </li>

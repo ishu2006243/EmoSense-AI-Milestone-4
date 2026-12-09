@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 import {
-  ArrowLeft, PenTool, Sparkles, Calendar, Info,
+  ArrowLeft, PenTool, Sparkles, Calendar, Info, ClipboardCheck,
   ThumbsUp, ThumbsDown, Star, Send
 } from 'lucide-react';
 
@@ -218,7 +218,7 @@ export const ResultsPage = () => {
   const urgentSafety = analysisMetadata.urgent_safety;
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
+    <div className="results-page" style={{ maxWidth: '1000px', margin: '0 auto' }}>
 
       {/* Top Navigation */}
       <div
@@ -1188,6 +1188,21 @@ export const ResultsPage = () => {
               })}
           </div>
         </div>
+      )}
+
+      {!urgentSafety?.triggered && (
+        <section className="pilot-results-invite">
+          <div>
+            <h2>Help us evaluate the pilot</h2>
+            <p>
+              After reviewing your analysis and recommendations, share a
+              confidential rating of your experience.
+            </p>
+          </div>
+          <Link to="/pilot-evaluation" className="btn-primary">
+            <ClipboardCheck size={17} /> Give pilot feedback
+          </Link>
+        </section>
       )}
 
       {/* Disclaimer */}

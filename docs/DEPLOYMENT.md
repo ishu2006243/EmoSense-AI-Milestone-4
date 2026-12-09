@@ -23,6 +23,7 @@ Required/important backend values:
 - `JWT_ALGORITHM` and `ACCESS_TOKEN_EXPIRE_MINUTES`: configure in accordance with the deployment's security policy.
 - `EMOSENSE_MODEL_DIR`: path to an approved local checkpoint, if transformer inference is enabled.
 - `EMOSENSE_EMOTION_THRESHOLD`: optional 0–1 threshold override.
+- `PILOT_EVALUATION_ADMIN_EMAILS`: optional comma-separated allowlist of evaluator account emails authorized to read de-identified pilot aggregates.
 
 `VITE_API_BASE_URL` is a frontend build-time value pointing to the public API origin. It is not secret. Never put backend signing keys or database credentials in any `VITE_*` setting.
 
@@ -38,6 +39,8 @@ The backend has a persistent SQLite fallback for local resilience/development. D
 
 Analysis text, metadata, recommendations, and feedback are stored in the database. Establish a lawful basis/consent process, access policy, retention/deletion schedule, and backup protection before storing real user data.
 
+Pilot survey responses are associated with account IDs to enforce one response per account. Restrict aggregate access through `PILOT_EVALUATION_ADMIN_EMAILS`; participant status is user-scoped and the summary API returns aggregate ratings/counts only, never raw comments. Participants are reminded not to include identifying or sensitive details in free text.
+
 ## Backend deployment
 
 Install the backend from `backend/pyproject.toml` in a clean virtual environment or container:
@@ -48,7 +51,7 @@ python -m pip install --upgrade pip
 python -m pip install .
 ```
 
-For Linux/container shells, use the equivalent `python -m pip` commands. `backend/requirements.txt` currently omits ReportLab even though `main.py` imports it; prefer the pyproject install or reconcile the dependency manifests before building from `requirements.txt` alone.
+For Linux/container shells, use the equivalent `python -m pip` commands. `backend/requirements.txt` also declares ReportLab and can be used to install the runtime dependencies; the pyproject path additionally installs the package and CLI entry point.
 
 Run Uvicorn without development reload:
 
@@ -58,7 +61,7 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
 
 Run from the `backend/` directory, with environment variables supplied by the deployment platform. Put Uvicorn behind a TLS-terminating reverse proxy/load balancer; do not expose an unauthenticated development server directly to the Internet. Start with one worker and measure resource use before scaling: each process may load its own transformer checkpoint. Do not use `--reload` in production.
 
-The code currently exposes `/docs` and `/openapi.json`; if public API documentation is not desired, restrict those paths at the proxy or make an intentional application configuration change and test it.
+FastAPI exposes `/docs`, `/redoc`, and `/openapi.json` by default; if public API documentation is not desired, restrict those paths at the proxy or make an intentional application configuration change and test it.
 
 ## Frontend build and hosting
 
@@ -67,7 +70,7 @@ Build from `frontend/`:
 ```powershell
 Set-Location .\frontend
 npm ci
-$env:VITE_API_BASE_URL = "https://api.example.invalid"
+$env:VITE_API_BASE_URL = "https://<your-api-origin>"
 npm run build
 ```
 
@@ -106,11 +109,15 @@ The safety trigger and emotion labels are not clinical or emergency services. Di
 - [ ] Verify `GET /health` reports the intended production database.
 - [ ] Verify registration/login and expired/invalid token handling over HTTPS.
 - [ ] Verify history, details, dashboard, feedback, and both exports are scoped to the authenticated user.
+- [ ] Verify pilot submission is authenticated and unique per account, and the summary endpoint rejects non-allowlisted accounts.
 - [ ] Verify CSV and PDF downloads and empty-history handling.
 - [ ] Verify CORS permits the production frontend and rejects unintended origins.
 - [ ] Verify no secrets or user text appear in build output or application logs.
 - [ ] Restore a database backup in a non-production environment.
-- [ ] Test responsive pages, including narrow 320/390 px viewports; current integration testing found horizontal overflow on Landing, Dashboard, and Results at those widths.
+- [ ] Test responsive pages, including narrow 320/390 px viewports; earlier manual checks reported horizontal overflow on Landing, Dashboard, and Results at those widths. Stage 3 did not retest narrow viewports.
 - [ ] Review model release status and documentation before enabling transformer predictions for users.
 
 No hosted deployment or production security certification is claimed by this repository documentation.
+
+For the latest test results and the scope of live frontend/backend integration checks, see [Testing and verification](TESTING.md).
+For evaluator allowlisting, campaign isolation, participant invitations, and summary retrieval, follow the [pilot launch checklist](PILOT_LAUNCH_CHECKLIST.md).

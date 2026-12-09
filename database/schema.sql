@@ -60,3 +60,33 @@ CREATE TABLE IF NOT EXISTS recommendation_feedback (
     INDEX idx_feedback_user_id (user_id),
     INDEX idx_feedback_analysis_id (analysis_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Confidential Pilot Evaluation Responses
+CREATE TABLE IF NOT EXISTS pilot_evaluation_responses (
+    response_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,
+    emotion_analysis_relevance TINYINT NOT NULL
+        CHECK (emotion_analysis_relevance BETWEEN 1 AND 5),
+    recommendation_relevance TINYINT NOT NULL
+        CHECK (recommendation_relevance BETWEEN 1 AND 5),
+    recommendation_understandability TINYINT NOT NULL
+        CHECK (recommendation_understandability BETWEEN 1 AND 5),
+    recommendation_practicality TINYINT NOT NULL
+        CHECK (recommendation_practicality BETWEEN 1 AND 5),
+    recommendation_would_use_again TINYINT NOT NULL
+        CHECK (recommendation_would_use_again BETWEEN 1 AND 5),
+    ease_of_use TINYINT NOT NULL
+        CHECK (ease_of_use BETWEEN 1 AND 5),
+    interface_experience TINYINT NOT NULL
+        CHECK (interface_experience BETWEEN 1 AND 5),
+    overall_satisfaction TINYINT NOT NULL
+        CHECK (overall_satisfaction BETWEEN 1 AND 5),
+    written_feedback TEXT NULL,
+    suggestions TEXT NULL,
+    consent_given BOOLEAN NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_pilot_evaluation_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_pilot_evaluation_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
