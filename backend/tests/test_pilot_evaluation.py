@@ -119,7 +119,7 @@ def test_summary_is_allowlisted_aggregate_and_handles_empty_database(
     monkeypatch,
 ):
     email, headers = register_user(client, "evaluator")
-    monkeypatch.setenv("PILOT_EVALUATION_ADMIN_EMAILS", email)
+    monkeypatch.setenv("ADMIN_EMAILS", email)
 
     response = client.get("/pilot-evaluation/summary", headers=headers)
 
@@ -134,7 +134,7 @@ def test_summary_is_allowlisted_aggregate_and_handles_empty_database(
 def test_summary_requires_allowlisted_evaluator(client, monkeypatch):
     _, headers = register_user(client, "not-evaluator")
     monkeypatch.setenv(
-        "PILOT_EVALUATION_ADMIN_EMAILS",
+        "ADMIN_EMAILS",
         "authorized-evaluator@example.com",
     )
 
@@ -145,7 +145,7 @@ def test_summary_requires_allowlisted_evaluator(client, monkeypatch):
 
 def test_summary_calculates_real_isolated_response_aggregates(client, monkeypatch):
     admin_email, admin_headers = register_user(client, "authorized")
-    monkeypatch.setenv("PILOT_EVALUATION_ADMIN_EMAILS", admin_email)
+    monkeypatch.setenv("ADMIN_EMAILS", admin_email)
     _, first_headers = register_user(client, "rated-four")
     _, second_headers = register_user(client, "rated-two")
 

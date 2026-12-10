@@ -41,7 +41,18 @@ The token is returned by registration/login. Protected records are scoped to the
 | `GET` | `/feedback/analytics` | Bearer token | `200 OK` |
 | `POST` | `/pilot-evaluation` | Bearer token | `201 Created` |
 | `GET` | `/pilot-evaluation/status` | Bearer token | `200 OK` |
-| `GET` | `/pilot-evaluation/summary` | Allowlisted evaluator Bearer token | `200 OK` |
+| `GET` | `/pilot-evaluation/summary` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/overview` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/users` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/analytics/emotions` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/analytics/sentiment` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/analytics/trends` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/feedback/analytics` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/pilot-evaluation/summary` | Admin Bearer token | `200 OK` |
+| `GET` | `/admin/reports/users` | Admin Bearer token | `200 OK` (`text/csv`) |
+| `GET` | `/admin/reports/emotions` | Admin Bearer token | `200 OK` (`text/csv`) |
+| `GET` | `/admin/reports/feedback` | Admin Bearer token | `200 OK` (`text/csv`) |
+| `GET` | `/admin/reports/pilot-evaluation` | Admin Bearer token | `200 OK` (`text/csv`) |
 
 Error responses for each endpoint are described in the relevant section below.
 
@@ -593,9 +604,35 @@ Example response:
 }
 ```
 
+## Admin dashboard
+
+All `/admin` routes require a valid Bearer token for a user whose database-backed email appears in the backend-only, comma-separated `ADMIN_EMAILS` environment variable. Missing or invalid authentication returns `401`; an authenticated non-admin receives `403`. Frontend roles, JWT email claims, and registration input do not grant admin access.
+
+### `GET /admin/overview`
+
+Returns `total_users`, `total_analyses`, `total_feedback`, `total_pilot_submissions`, `pilot_participants`, `average_feedback_rating`, `pilot_satisfaction_percentage`, `pilot_satisfaction_target` (80), and `pilot_satisfaction_target_met`. Empty feedback average is `null`; pilot satisfaction and target status are `null` until a consented, valid pilot response exists.
+
+### `GET /admin/users`
+
+Query parameters: `page` (1-based, default 1), `page_size` (default 20, range 1–100), `search` (optional name/email substring, at most 120 characters), and `sort` (`asc` or `desc`, default `desc`, for registration date). The response contains an `items` array of user ID, name, email, registration date, and analysis count, plus `total`, `page`, `page_size`, `total_pages`, and `sort`. Passwords and tokens are never returned.
+
+### Analytics endpoints
+
+- `GET /admin/analytics/emotions`: `total_analyses`, `emotion_distribution` (`emotion`, `count`), and `most_frequent_emotion`.
+- `GET /admin/analytics/sentiment`: `sentiment_distribution` (`sentiment`, `count`).
+- `GET /admin/analytics/trends`: `analysis_trends` (`date`, `count`), grouped by analysis date.
+- `GET /admin/feedback/analytics`: total and average rating, helpful/not-helpful counts and distribution, counts for ratings 1–5, and feedback trends grouped by date.
+- `GET /admin/pilot-evaluation/summary`: participant/response counts, averages for each of the eight ratings, overall satisfaction, percentage rating 4–5, 80% target status/progress, and response trends. Only consented, valid aggregate ratings are included; identities, written feedback, and suggestions are excluded. With no responses, averages, satisfaction, target status, and progress are `null`.
+
+All analytics endpoints return empty arrays/counts or nullable aggregate values for empty datasets. No original analysis text or raw pilot response content is returned.
+
+### Admin CSV reports
+
+`GET /admin/reports/users`, `/admin/reports/emotions`, `/admin/reports/feedback`, and `/admin/reports/pilot-evaluation` return CSV attachments for the corresponding admin aggregates. User statistics contain only user ID, name, email, registration date, and analysis count. Emotion reports contain grouped counts only; feedback and pilot reports contain aggregate metrics only. No passwords, tokens, original analysis text, feedback comments, or pilot written responses are exported.
+
 ## Pilot evaluation
 
-Pilot feedback is distinct from per-recommendation feedback. Participants must be authenticated and may submit one response per account. The endpoint stores ratings and optional text with the account ID to prevent duplicates. The status route reveals only the current account's submission state. The summary route is restricted to emails configured in `PILOT_EVALUATION_ADMIN_EMAILS`; it returns counts and numeric aggregates, never participant identities or written comments.
+Pilot feedback is distinct from per-recommendation feedback. Participants must be authenticated and may submit one response per account. The endpoint stores ratings and optional text with the account ID to prevent duplicates. The status route reveals only the current account's submission state. The summary route is restricted to the shared backend `ADMIN_EMAILS` allowlist; it returns counts and numeric aggregates, never participant identities or written comments.
 
 ### `POST /pilot-evaluation`
 
@@ -662,7 +699,7 @@ The response describes only the authenticated account.
 
 ### `GET /pilot-evaluation/summary`
 
-Authentication: Bearer token required and the account email must be listed in `PILOT_EVALUATION_ADMIN_EMAILS`. No query parameters or request body. Non-allowlisted accounts receive `403 Forbidden`; missing/invalid authentication returns `401`.
+Authentication: Bearer token required and the database account email must be listed in `ADMIN_EMAILS`. No query parameters or request body. Non-allowlisted accounts receive `403 Forbidden`; missing/invalid authentication returns `401`.
 
 Example response:
 

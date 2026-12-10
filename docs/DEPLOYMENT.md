@@ -23,7 +23,7 @@ Required/important backend values:
 - `JWT_ALGORITHM` and `ACCESS_TOKEN_EXPIRE_MINUTES`: configure in accordance with the deployment's security policy.
 - `EMOSENSE_MODEL_DIR`: path to an approved local checkpoint, if transformer inference is enabled.
 - `EMOSENSE_EMOTION_THRESHOLD`: optional 0–1 threshold override.
-- `PILOT_EVALUATION_ADMIN_EMAILS`: optional comma-separated allowlist of evaluator account emails authorized to read de-identified pilot aggregates.
+- `ADMIN_EMAILS`: optional comma-separated allowlist of registered account emails authorized for the admin dashboard and de-identified pilot aggregates. Configure only in the backend environment.
 
 `VITE_API_BASE_URL` is a frontend build-time value pointing to the public API origin. It is not secret. Never put backend signing keys or database credentials in any `VITE_*` setting.
 
@@ -39,7 +39,7 @@ The backend has a persistent SQLite fallback for local resilience/development. D
 
 Analysis text, metadata, recommendations, and feedback are stored in the database. Establish a lawful basis/consent process, access policy, retention/deletion schedule, and backup protection before storing real user data.
 
-Pilot survey responses are associated with account IDs to enforce one response per account. Restrict aggregate access through `PILOT_EVALUATION_ADMIN_EMAILS`; participant status is user-scoped and the summary API returns aggregate ratings/counts only, never raw comments. Participants are reminded not to include identifying or sensitive details in free text.
+Pilot survey responses are associated with account IDs to enforce one response per account. Restrict dashboard and aggregate access through `ADMIN_EMAILS`; participant status is user-scoped and the summary APIs return aggregate ratings/counts only, never raw comments. Participants are reminded not to include identifying or sensitive details in free text.
 
 ## Backend deployment
 

@@ -19,15 +19,15 @@ Use this checklist before inviting participants. Do not treat automated test sub
 
 ## 2. Configure evaluator access
 
-Set the backend environment variable to a comma-separated list of evaluator account emails, for example:
+Set the backend `ADMIN_EMAILS` environment variable to a comma-separated list of registered administrator account emails, for example:
 
 ```text
-PILOT_EVALUATION_ADMIN_EMAILS=pilot-admin@example.com,backup-admin@example.com
+ADMIN_EMAILS=pilot-admin@example.com,backup-admin@example.com
 ```
 
 Replace these placeholders with controlled evaluator accounts. The backend trims whitespace and compares emails case-insensitively. An empty value authorizes no summary access. Each evaluator must register/log in with an account whose email is on the allowlist. Apply the environment value to the backend service and restart/redeploy it before testing.
 
-The summary route is `GET /pilot-evaluation/summary`. It requires a valid Bearer token **and** an allowlisted email. The verified tests return `401` without authentication and `403` for an authenticated non-allowlisted account. Keep the allowlist minimal and do not distribute low-count aggregates: with one response, the aggregate averages equal that participant's ratings.
+The pilot summary route is `GET /pilot-evaluation/summary`; dashboard aggregates are under `/admin`. Both require a valid Bearer token **and** an allowlisted email. The verified tests return `401` without authentication and `403` for an authenticated non-allowlisted account. Keep the allowlist minimal and do not distribute low-count aggregates: with one response, the aggregate averages equal that participant's ratings.
 
 ## 3. Deploy safely
 

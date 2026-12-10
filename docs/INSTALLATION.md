@@ -43,7 +43,7 @@ Edit `backend/.env` after copying the example. Do not commit `.env` or paste rea
 | `EMOSENSE_MODEL_DIR` | Local transformer checkpoint directory | Defaults to `backend/models/selected_emotion_model`; use an absolute path or a path relative to the project root. |
 | `EMOSENSE_EMOTION_THRESHOLD` | Optional transformer threshold override | Numeric value between 0 and 1. When unset, inference uses the checkpoint's stored best threshold when available, otherwise the code default. |
 | `PORT` | Port used by the `python main.py` entry point | Defaults to 8000. When using Uvicorn directly, specify its `--port` option. |
-| `PILOT_EVALUATION_ADMIN_EMAILS` | Comma-separated evaluator account email allowlist | Optional. Only authenticated matching accounts can call `/pilot-evaluation/summary`. Leave empty when evaluator access is not configured. |
+| `ADMIN_EMAILS` | Comma-separated admin account email allowlist | Optional. Set registered account emails to enable `/admin` and admin-only aggregate APIs. Leave empty to disable administrator access. |
 
 The example `.env` contains placeholder values only. Replace placeholders locally. The frontend's separate `frontend/.env` uses `VITE_API_BASE_URL`, normally `http://localhost:8000`; this value is public configuration, not a secret.
 

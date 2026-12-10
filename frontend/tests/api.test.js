@@ -149,6 +149,54 @@ describe('analysis API client', () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(submission);
   });
 
+  it('uses admin endpoints with encoded search and pagination parameters', async () => {
+    storage.set('emosense_token', 'admin-token');
+    const responses = [
+      { total_users: 3 },
+      { items: [], total: 0, page: 2, page_size: 10, total_pages: 0 },
+      { emotion_distribution: [] },
+    ];
+    fetch.mockImplementation(() => Promise.resolve({
+      status: 200,
+      ok: true,
+      json: vi.fn().mockResolvedValue(responses.shift()),
+    }));
+
+    await expect(api.getAdminOverview()).resolves.toEqual({ total_users: 3 });
+    await expect(api.getAdminUsers({
+      page: 2,
+      pageSize: 10,
+      search: 'Ada Lovelace',
+      sort: 'asc',
+    })).resolves.toMatchObject({ page: 2, total: 0 });
+    await expect(api.getAdminEmotionAnalytics()).resolves.toEqual({
+      emotion_distribution: [],
+    });
+
+    expect(fetch.mock.calls.map(([url]) => url.split('8000')[1])).toEqual([
+      '/admin/overview',
+      '/admin/users?page=2&page_size=10&sort=asc&search=Ada+Lovelace',
+      '/admin/analytics/emotions',
+    ]);
+    expect(fetch.mock.calls.every(([, options]) =>
+      options.headers.Authorization === 'Bearer admin-token'
+    )).toBe(true);
+  });
+
+  it('preserves HTTP status on admin authorization errors', async () => {
+    storage.set('emosense_token', 'user-token');
+    fetch.mockResolvedValue({
+      status: 403,
+      ok: false,
+      json: vi.fn().mockResolvedValue({ detail: 'Administrator access is required.' }),
+    });
+
+    await expect(api.getAdminOverview()).rejects.toMatchObject({
+      message: 'Administrator access is required.',
+      status: 403,
+    });
+  });
+
   it('preserves backend duplicate-submission errors for the pilot form', async () => {
     storage.set('emosense_token', 'pilot-token');
     fetch.mockResolvedValue({
@@ -205,6 +253,7 @@ describe('analysis API client', () => {
       createElement: vi.fn(() => downloadLink),
       body: { appendChild: vi.fn() },
     });
+
     vi.stubGlobal('setTimeout', vi.fn());
     fetch.mockResolvedValue({
       status: 200,
@@ -222,6 +271,37 @@ describe('analysis API client', () => {
     expect(downloadLink.click).toHaveBeenCalledOnce();
     expect(downloadLink.remove).toHaveBeenCalledOnce();
     expect(createObjectURL).toHaveBeenCalledWith(blob);
+  });
+
+  it('downloads the admin pilot aggregate report through its protected endpoint', async () => {
+    const blob = { type: 'text/csv' };
+    const downloadLink = {
+      click: vi.fn(),
+      remove: vi.fn(),
+      style: {},
+    };
+    storage.set('emosense_token', 'admin-token');
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:admin-report'),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.stubGlobal('document', {
+      createElement: vi.fn(() => downloadLink),
+      body: { appendChild: vi.fn() },
+    });
+    vi.stubGlobal('setTimeout', vi.fn());
+    fetch.mockResolvedValue({
+      status: 200,
+      ok: true,
+      blob: vi.fn().mockResolvedValue(blob),
+    });
+
+    await api.downloadAdminReport('pilot');
+
+    expect(fetch.mock.calls[0][0]).toMatch(/\/admin\/reports\/pilot-evaluation$/);
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer admin-token');
+    expect(downloadLink.download).toBe('pilot_evaluation_aggregate.csv');
+    expect(downloadLink.click).toHaveBeenCalledOnce();
   });
 
   it('clears saved authentication when an export request returns 401', async () => {

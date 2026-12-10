@@ -62,8 +62,11 @@ from auth import (
     hash_password,
     verify_password,
     create_access_token,
-    get_current_user
+    get_current_user,
+    get_current_admin
 )
+
+from admin import router as admin_router
 
 from preprocessing import preprocess_text
 from sentiment import analyze_sentiment
@@ -126,6 +129,7 @@ app = FastAPI(
     ),
     version="1.0.0"
 )
+app.include_router(admin_router)
 
 
 # --------------------------------------------------
@@ -982,16 +986,6 @@ PILOT_EVALUATION_RATING_FIELDS = (
 )
 
 
-def _pilot_evaluation_is_admin(current_user: dict) -> bool:
-    allowed_emails = {
-        email.strip().casefold()
-        for email in os.getenv("PILOT_EVALUATION_ADMIN_EMAILS", "").split(",")
-        if email.strip()
-    }
-    current_email = str(current_user.get("email", "")).strip().casefold()
-    return bool(allowed_emails and current_email in allowed_emails)
-
-
 @app.post(
     "/pilot-evaluation",
     status_code=status.HTTP_201_CREATED,
@@ -1104,14 +1098,8 @@ def get_pilot_evaluation_status(
     summary="Get de-identified aggregate pilot evaluation statistics"
 )
 def get_pilot_evaluation_summary(
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_admin)
 ):
-    if not _pilot_evaluation_is_admin(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Pilot evaluation summaries are restricted to authorized evaluators."
-        )
-
     valid_ratings = " AND ".join(
         f"{field} BETWEEN 1 AND 5"
         for field in PILOT_EVALUATION_RATING_FIELDS

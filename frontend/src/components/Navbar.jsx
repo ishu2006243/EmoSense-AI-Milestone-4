@@ -8,11 +8,12 @@ import {
   ClipboardCheck,
   LogOut,
   UserCheck,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const Navbar = () => {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -61,6 +62,15 @@ export const Navbar = () => {
                   </span>
                 </NavLink>
               </li>
+              {isAdmin && (
+                <li>
+                  <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <ShieldCheck size={16} /> Admin
+                    </span>
+                  </NavLink>
+                </li>
+              )}
             </ul>
 
             <div className="nav-user">

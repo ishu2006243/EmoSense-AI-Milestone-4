@@ -165,3 +165,23 @@ def get_current_user(
             )
 
         return user
+
+
+def get_current_admin(
+    current_user: Dict[str, Any] = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Require a database-backed user whose email is configured as an admin."""
+    allowed_emails = {
+        email.strip().casefold()
+        for email in os.getenv("ADMIN_EMAILS", "").split(",")
+        if email.strip()
+    }
+    current_email = str(current_user.get("email", "")).strip().casefold()
+
+    if not allowed_emails or current_email not in allowed_emails:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access is required."
+        )
+
+    return current_user

@@ -52,7 +52,9 @@ async function request(endpoint, options = {}) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(extractErrorMessage(data, 'An unexpected error occurred.'));
+      const error = new Error(extractErrorMessage(data, 'An unexpected error occurred.'));
+      error.status = response.status;
+      throw error;
     }
 
     return data;
@@ -146,6 +148,34 @@ export const api = {
 
   // Dashboard
   getDashboardStats: () => request('/dashboard/stats', { method: 'GET' }),
+
+  // Admin
+  getAdminOverview: () => request('/admin/overview', { method: 'GET' }),
+  getAdminUsers: (params = {}) => {
+    const query = new URLSearchParams({
+      page: String(params.page || 1),
+      page_size: String(params.pageSize || 20),
+      sort: params.sort || 'desc',
+    });
+    if (params.search) query.set('search', params.search);
+    return request(`/admin/users?${query.toString()}`, { method: 'GET' });
+  },
+  getAdminEmotionAnalytics: () => request('/admin/analytics/emotions', { method: 'GET' }),
+  getAdminSentimentAnalytics: () => request('/admin/analytics/sentiment', { method: 'GET' }),
+  getAdminAnalysisTrends: () => request('/admin/analytics/trends', { method: 'GET' }),
+  getAdminFeedbackAnalytics: () => request('/admin/feedback/analytics', { method: 'GET' }),
+  getAdminPilotSummary: () => request('/admin/pilot-evaluation/summary', { method: 'GET' }),
+  downloadAdminReport: (kind) => {
+    const reports = {
+      users: ['users', 'user_statistics.csv'],
+      emotions: ['emotions', 'emotion_analytics.csv'],
+      feedback: ['feedback', 'feedback_analytics.csv'],
+      pilot: ['pilot-evaluation', 'pilot_evaluation_aggregate.csv'],
+    };
+    const report = reports[kind];
+    if (!report) return Promise.reject(new Error('Unknown admin report type.'));
+    return downloadFile(`/admin/reports/${report[0]}`, report[1]);
+  },
 
   // Recommendation Feedback
   submitFeedback: (payload) => request('/feedback', {

@@ -14,6 +14,21 @@ export const AuthProvider = ({ children }) => {
   });
   const [token, setToken] = useState(() => localStorage.getItem('emosense_token'));
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const refreshAdminAccess = async () => {
+    try {
+      await api.getAdminOverview();
+      setIsAdmin(true);
+      return true;
+    } catch (err) {
+      setIsAdmin(false);
+      if (err.status !== 403) {
+        console.warn('Administrator access verification failed:', err.message);
+      }
+      return false;
+    }
+  };
 
   useEffect(() => {
     const verifyUser = async () => {
@@ -23,6 +38,7 @@ export const AuthProvider = ({ children }) => {
           const freshUser = await api.getMe();
           setUser(freshUser);
           localStorage.setItem('emosense_user', JSON.stringify(freshUser));
+          await refreshAdminAccess();
         } catch (err) {
           console.warn('Session verification failed:', err.message);
           logout();
@@ -47,6 +63,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('emosense_user', JSON.stringify(data.user));
     setToken(data.access_token);
     setUser(data.user);
+    await refreshAdminAccess();
     return data;
   };
 
@@ -56,6 +73,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('emosense_user', JSON.stringify(data.user));
     setToken(data.access_token);
     setUser(data.user);
+    await refreshAdminAccess();
     return data;
   };
 
@@ -64,10 +82,21 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('emosense_user');
     setToken(null);
     setUser(null);
+    setIsAdmin(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isAuthenticated: !!token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{
+      user,
+      token,
+      isAuthenticated: !!token,
+      isAdmin,
+      loading,
+      login,
+      register,
+      logout,
+      refreshAdminAccess,
+    }}>
       {children}
     </AuthContext.Provider>
   );
